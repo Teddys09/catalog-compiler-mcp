@@ -1,5 +1,5 @@
 {
-  "name": "Validate a Shopify or WooCommerce CSV and generate shopping feeds",
+  "name": "Generate Google Shopping and Meta feeds from Shopify or WooCommerce CSVs",
   "nodes": [
     {
       "parameters": {},
@@ -9,7 +9,7 @@
       "typeVersion": 1,
       "position": [
         0,
-        0
+        40
       ]
     },
     {
@@ -62,8 +62,57 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        230,
-        0
+        220,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "csv"
+            },
+            {
+              "name": "template"
+            },
+            {
+              "name": "storeUrl"
+            },
+            {
+              "name": "defaultCurrency"
+            },
+            {
+              "name": "defaultCondition"
+            },
+            {
+              "name": "includeEligibleTikTok",
+              "type": "boolean"
+            }
+          ]
+        }
+      },
+      "id": "530b281b-4331-5096-9c29-189932255f25",
+      "name": "Receive a store export",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\nif (items.length !== 1) throw new Error('Pass exactly one store export per execution. No API request was sent.');\nconst settings = items[0].json;\nconst csv = settings.csv;\nif (typeof csv !== 'string' || !csv.trim() || !/[\\r\\n]/.test(csv.trim())) {\n  throw new Error('Provide a CSV header and at least one data row. No API request was sent.');\n}\nif (!['shopify', 'woocommerce'].includes(settings.template)) throw new Error('Choose shopify or woocommerce.');\nif (!/^[A-Za-z]{3}$/.test(settings.defaultCurrency ?? '')) throw new Error('Use a three-letter currency code, such as USD.');\nif (!['new', 'used', 'refurbished'].includes(settings.defaultCondition)) throw new Error('Choose new, used or refurbished.');\nif (typeof settings.storeUrl !== 'string' || !/^https?:\\/\\/[^\\s/?#]+(?:\\/[^\\s?#]*)?$/.test(settings.storeUrl)) {\n  throw new Error('Enter the storefront URL, including https://.');\n}\nif (settings.includeEligibleTikTok != null && typeof settings.includeEligibleTikTok !== 'boolean') {\n  throw new Error('Pass true or false for TikTok eligibility.');\n}\nconst byteLength = text => Buffer.byteLength(text, 'utf8');\nif (byteLength(csv) > 1000000) throw new Error('Split the CSV into batches of at most 1,000,000 UTF-8 bytes.');\nconst targets = [\n  {channel: 'google', country: 'US', language: 'en', format: 'tsv'},\n  {channel: 'meta', country: 'US', language: 'en', format: 'csv'}\n];\nif (settings.includeEligibleTikTok === true) {\n  targets.push({channel: 'tiktok', country: 'US', language: 'en', format: 'csv', catalogEligibilityConfirmed: true});\n}\nconst request = {\n  source: {format: 'csv', template: settings.template, text: csv, storeUrl: settings.storeUrl,\n    defaultCurrency: settings.defaultCurrency.toUpperCase(), defaultCondition: settings.defaultCondition},\n  targets, correctionPolicy: 'safe'\n};\nif (byteLength(JSON.stringify(request)) > 1250000) throw new Error('The encoded request is too large. Split the export.');\nreturn [{json: request}];"
+      },
+      "id": "d6a00d0b-df8f-5c5d-9fa6-8a0ec38effb5",
+      "name": "Prepare one batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        120
       ]
     },
     {
@@ -83,7 +132,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ {\n  source: { format: 'csv', template: $json.template, text: $json.csv, storeUrl: $json.storeUrl, defaultCurrency: $json.defaultCurrency, defaultCondition: $json.defaultCondition },\n  targets: [\n    { channel: 'google', country: 'US', language: 'en', format: 'tsv' },\n    { channel: 'meta', country: 'US', language: 'en', format: 'csv' },\n    ...($json.includeEligibleTikTok ? [{ channel: 'tiktok', country: 'US', language: 'en', format: 'csv', catalogEligibilityConfirmed: true }] : [])\n  ],\n  correctionPolicy: 'safe'\n} }}",
+        "jsonBody": "={{ $json }}",
         "options": {
           "timeout": 30000,
           "redirect": {
@@ -98,22 +147,71 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        460,
-        0
+        690,
+        120
+      ],
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const {requestId, results, totalProducts} = $input.first().json;\nconst expected = $('Prepare one batch').first().json.targets;\nif (!requestId || !Number.isInteger(totalProducts) || totalProducts < 1 || !Array.isArray(results) || results.length !== expected.length) {\n  throw new Error('Incomplete compiler response. All feed files were withheld.');\n}\nconst repairs = new Map();\nconst feeds = [];\nlet blocked = false;\nfor (const {channel, format} of expected) {\n  const result = results.find(r => r.target?.channel === channel && r.target.format === format);\n  if (!result || !Number.isInteger(result.valid) || !Number.isInteger(result.invalid) ||\n      result.valid < 0 || result.invalid < 0 || result.total !== totalProducts ||\n      result.valid + result.invalid !== totalProducts || !Array.isArray(result.issues)) {\n    throw new Error('Incomplete channel results for ' + channel + '. All feed files were withheld.');\n  }\n  for (const issue of result.issues) {\n    const key = JSON.stringify([issue.productIndex, issue.productId, issue.severity, issue.code, issue.field, issue.suggestion]);\n    if (!repairs.has(key)) repairs.set(key, {\n      product: issue.productIndex == null ? '' : issue.productIndex + 1, sku: issue.productId ?? '',\n      severity: issue.severity, code: issue.code, field: issue.field ?? '', suggestion: issue.suggestion || issue.message, channels: []\n    });\n    const row = repairs.get(key);\n    if (!row.channels.includes(channel)) row.channels.push(channel);\n    if (issue.severity === 'error') blocked = true;\n  }\n  if (result.invalid > 0) blocked = true;\n  if (!result.invalid && (typeof result.feed !== 'string' || !result.feed.trim())) {\n    throw new Error('Missing ' + channel + ' file. All feed files were withheld.');\n  }\n  feeds.push({fileName: channel + '.' + format, feed: result.feed});\n}\nconst issues = Array.from(repairs.values());\nif (blocked && !issues.some(issue => issue.severity === 'error')) {\n  throw new Error('Missing repair details. Inspect the Compile catalog response for request ' + requestId);\n}\nreturn [{json: {requestId, totalProducts, ready: !blocked, issues, feeds: blocked ? [] : feeds}}];"
+      },
+      "id": "cf9409a9-84f6-5c45-9d49-e0b61ad8675b",
+      "name": "Review channel results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d92fd982-9c7f-4d39-bd15-6fafd20903ce",
+              "leftValue": "={{ $json.ready }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7cf61c6c-841f-5cad-84f9-bb43cc1dbe4a",
+      "name": "Ready to export?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1150,
+        120
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const { results, requestId } = $input.first().json;\nif (!Array.isArray(results) || !results.length) throw new Error('Missing channel results. Open Compile catalog for the response.');\nconst failed = results.filter(result => result.invalid > 0 || !result.feed || result.issues.some(issue => issue.severity === 'error'));\nif (failed.length) {\n  const issues = failed.flatMap(result => result.issues.filter(issue => issue.severity === 'error')\n    .map(issue => [result.target.channel, issue.productId || 'catalog', issue.field || issue.code].join(' / ')));\n  throw new Error('Review the Compile catalog response (' + requestId + '). ' + (issues.slice(0, 8).join(', ') || 'No feed returned.'));\n}\nreturn results.map(result => ({\n  json: { fileName: result.target.channel + '.' + result.target.format, feed: result.feed }\n}));"
+        "jsCode": "const {feeds, requestId, totalProducts} = $input.first().json;\nreturn feeds.map(file => ({json: {...file, requestId, totalProducts, status: 'ready'}}));"
       },
-      "id": "5f5c59f0-3747-46d1-b39a-86a73acfb355",
-      "name": "Check results",
+      "id": "2e29552b-8862-5e4a-91dd-e8e34548aca4",
+      "name": "Prepare channel files",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        690,
-        0
+        1380,
+        10
       ]
     },
     {
@@ -130,23 +228,103 @@
       "type": "n8n-nodes-base.convertToFile",
       "typeVersion": 1.1,
       "position": [
-        920,
-        0
+        1610,
+        10
       ]
     },
     {
       "parameters": {
-        "content": "## Convert a store export to shopping feeds\n1. In **Compile catalog**, select a Header Auth credential named **X-RapidAPI-Key** with your own RapidAPI key as its value.\n2. Run the included fictional Shopify sample. One manual run makes one $0.01 API request. Open **Download feed files → Binary**.\n3. In **Catalog settings**, replace the CSV, store URL, currency and condition. Set the template to shopify or woocommerce. Enable TikTok only for an eligible catalog.\n\n[Setup, limits and worked example](https://feeds.newbsscraping.com/guides/n8n-product-feeds/)",
-        "width": 940,
-        "height": 245
+        "mode": "runOnceForAllItems",
+        "jsCode": "const {issues, requestId} = $input.first().json;\nconst safe = value => {\n  const text = String(value ?? '');\n  return /^[\\s]*[=+@-]|^[\\t\\r\\n]/.test(text) ? \"'\" + text : text;\n};\nreturn issues.map(issue => ({json: {\n  Severity: safe(issue.severity), Product: issue.product, SKU: safe(issue.sku),\n  Field: safe(issue.field), Channels: issue.channels.join(', '), Code: safe(issue.code),\n  'Suggested fix': safe(issue.suggestion), 'Request ID': safe(requestId)\n}}));"
       },
-      "id": "2c2a4359-a689-402e-8bc1-f4d50f27f958",
-      "name": "Setup",
+      "id": "8d5194eb-be54-52a6-9aca-399453140631",
+      "name": "Build repair worksheet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "options": {
+          "fileName": "catalog-repairs.csv",
+          "headerRow": true
+        }
+      },
+      "id": "94599308-e6a7-59f1-9930-e1cf118b299b",
+      "name": "Download repairs",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1610,
+        270
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### How it works\nValidate a Shopify or WooCommerce export before replacing shopping feeds. A clean batch produces separate Google and Meta files. A blocked batch produces a repair worksheet grouped by product, field and affected channels.\n\n### Setup\nOpen **Compile catalog** and select a Header Auth credential. Set its Name to `X-RapidAPI-Key` and Value to your own RapidAPI key. Select **Run once** in the editor to try the included fictional Shopify sample. Each compile costs $0.01.\n\n### Customization\nReplace the CSV and store settings in **Catalog settings**, or invoke the workflow from a parent flow with one item. Enable TikTok only for an eligible catalog. [Walkthrough and example exports](https://feeds.newbsscraping.com/guides/n8n-product-feeds/)\n\n@[youtube](8Clfs_PwMVk)",
+        "width": 680,
+        "height": 800,
+        "color": 1
+      },
+      "id": "98070158-e345-59d1-8b42-26a272b5cac8",
+      "name": "Start here",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        50,
-        -285
+        -60,
+        -900
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Supply one store export\nRun the sample manually or call this workflow from an existing file-import workflow. One batch supports up to 250 variants.",
+        "width": 535,
+        "height": 485,
+        "color": 7
+      },
+      "id": "57f6564a-5ae1-5c16-9d8d-9cf8b433f784",
+      "name": "Supply a batch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -70,
+        -90
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Validate all selected channels\nThe workflow checks settings and size locally, sends one compile request, and checks each expected channel before exporting.",
+        "width": 690,
+        "height": 320,
+        "color": 7
+      },
+      "id": "6711f910-78ae-5461-95a1-585abe85108f",
+      "name": "Validate",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        440,
+        -70
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Download files or fix your source\nOpen the active download node and select its Binary tab. The repair CSV lists affected SKUs, channels and suggested edits. Fix the original export and rerun.",
+        "width": 695,
+        "height": 550,
+        "color": 7
+      },
+      "id": "ff8dfc25-1fdc-51ee-b6d8-8e7f103c858b",
+      "name": "Use your results",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1135,
+        -130
       ]
     }
   ],
@@ -166,6 +344,28 @@
       "main": [
         [
           {
+            "node": "Prepare one batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive a store export": {
+      "main": [
+        [
+          {
+            "node": "Prepare one batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare one batch": {
+      "main": [
+        [
+          {
             "node": "Compile catalog",
             "type": "main",
             "index": 0
@@ -177,14 +377,43 @@
       "main": [
         [
           {
-            "node": "Check results",
+            "node": "Review channel results",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Check results": {
+    "Review channel results": {
+      "main": [
+        [
+          {
+            "node": "Ready to export?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready to export?": {
+      "main": [
+        [
+          {
+            "node": "Prepare channel files",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build repair worksheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare channel files": {
       "main": [
         [
           {
@@ -194,11 +423,23 @@
           }
         ]
       ]
+    },
+    "Build repair worksheet": {
+      "main": [
+        [
+          {
+            "node": "Download repairs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
   },
   "pinData": {}
 }

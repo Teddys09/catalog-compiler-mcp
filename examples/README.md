@@ -6,7 +6,7 @@ Convert a Shopify or WooCommerce CSV into Google Merchant Center TSV, Meta CSV a
 | --- | --- |
 | [Shopify CSV to shopping feeds](https://feeds.newbsscraping.com/guides/shopify-product-feed/) | A two-variant export, the exact API request and three generated feeds |
 | [Find a missing WooCommerce image](https://feeds.newbsscraping.com/guides/woocommerce-missing-image/) | Broken and corrected exports, the affected SKU and both validation reports |
-| [Install the n8n workflow](https://feeds.newbsscraping.com/guides/n8n-product-feeds/) | A manual workflow that validates one CSV batch and returns downloadable files |
+| [Install the n8n workflow](https://feeds.newbsscraping.com/guides/n8n-product-feeds/) | A manual or callable workflow that returns channel files or a SKU repair worksheet |
 | [Open the RapidAPI playground](https://feeds.newbsscraping.com/go/github) | Run a sample with your own RapidAPI key |
 
 ## Make one API call
@@ -25,7 +25,7 @@ Inspect `results[].issues` for the affected SKU, field and suggested fix. Each `
 
 ## Automate it with n8n
 
-Use **Import from File** with [catalog-feeds.n8n.json](catalog-feeds.n8n.json), or import the URL from the [workflow guide](https://feeds.newbsscraping.com/guides/n8n-product-feeds/). Configure your key in a Header Auth credential. By default, one manual execution compiles the bundled Shopify CSV for Google and Meta. An eligible catalog can turn on TikTok in the same request. The workflow stops file generation if any selected channel has invalid products.
+Use **Import from File** with [catalog-feeds.n8n.json](catalog-feeds.n8n.json), or import the URL from the [workflow guide](https://feeds.newbsscraping.com/guides/n8n-product-feeds/). Configure your key in a Header Auth credential. By default, one manual execution compiles the bundled Shopify CSV for Google and Meta. An eligible catalog can turn on TikTok in the same request. When any selected channel has invalid products, the workflow returns a repair CSV grouped by product, field and affected channels. Publish the workflow to call it from your own automation with Execute Sub-workflow. [Watch the 81-second walkthrough](https://youtu.be/8Clfs_PwMVk).
 
 ## Pricing and limits
 
