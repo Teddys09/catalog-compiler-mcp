@@ -1,5 +1,5 @@
 {
-  "name": "Generate Google Shopping and Meta feeds from Shopify or WooCommerce CSVs",
+  "name": "Check Shopify and WooCommerce CSVs and generate Google Shopping and Meta feeds",
   "nodes": [
     {
       "parameters": {},
@@ -52,6 +52,18 @@
               "value": false,
               "type": "boolean",
               "id": "ee8f3448-771b-4be4-89ef-d59770d48ca8"
+            },
+            {
+              "name": "expectedSkus",
+              "value": "",
+              "type": "string",
+              "id": "40523dda-a2bf-442a-ad61-173514a47450"
+            },
+            {
+              "id": "ec62b172-b3ec-4102-a47e-555cfc1eb088",
+              "name": "generateFeeds",
+              "value": false,
+              "type": "boolean"
             }
           ]
         },
@@ -88,6 +100,13 @@
             {
               "name": "includeEligibleTikTok",
               "type": "boolean"
+            },
+            {
+              "name": "expectedSkus"
+            },
+            {
+              "name": "generateFeeds",
+              "type": "boolean"
             }
           ]
         }
@@ -104,14 +123,14 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const items = $input.all();\nif (items.length !== 1) throw new Error('Pass exactly one store export per execution. No API request was sent.');\nconst settings = items[0].json;\nconst csv = settings.csv;\nif (typeof csv !== 'string' || !csv.trim() || !/[\\r\\n]/.test(csv.trim())) {\n  throw new Error('Provide a CSV header and at least one data row. No API request was sent.');\n}\nif (!['shopify', 'woocommerce'].includes(settings.template)) throw new Error('Choose shopify or woocommerce.');\nif (!/^[A-Za-z]{3}$/.test(settings.defaultCurrency ?? '')) throw new Error('Use a three-letter currency code, such as USD.');\nif (!['new', 'used', 'refurbished'].includes(settings.defaultCondition)) throw new Error('Choose new, used or refurbished.');\nif (typeof settings.storeUrl !== 'string' || !/^https?:\\/\\/[^\\s/?#]+(?:\\/[^\\s?#]*)?$/.test(settings.storeUrl)) {\n  throw new Error('Enter the storefront URL, including https://.');\n}\nif (settings.includeEligibleTikTok != null && typeof settings.includeEligibleTikTok !== 'boolean') {\n  throw new Error('Pass true or false for TikTok eligibility.');\n}\nconst byteLength = text => Buffer.byteLength(text, 'utf8');\nif (byteLength(csv) > 1000000) throw new Error('Split the CSV into batches of at most 1,000,000 UTF-8 bytes.');\nconst targets = [\n  {channel: 'google', country: 'US', language: 'en', format: 'tsv'},\n  {channel: 'meta', country: 'US', language: 'en', format: 'csv'}\n];\nif (settings.includeEligibleTikTok === true) {\n  targets.push({channel: 'tiktok', country: 'US', language: 'en', format: 'csv', catalogEligibilityConfirmed: true});\n}\nconst request = {\n  source: {format: 'csv', template: settings.template, text: csv, storeUrl: settings.storeUrl,\n    defaultCurrency: settings.defaultCurrency.toUpperCase(), defaultCondition: settings.defaultCondition},\n  targets, correctionPolicy: 'safe'\n};\nif (byteLength(JSON.stringify(request)) > 1250000) throw new Error('The encoded request is too large. Split the export.');\nreturn [{json: request}];"
+        "jsCode": "const items = $input.all();\nif (items.length !== 1) throw new Error('Pass exactly one store export per execution. No API request was sent.');\nconst settings = items[0].json;\nconst csv = settings.csv;\nif (typeof csv !== 'string' || !csv.trim() || !/[\\r\\n]/.test(csv.trim())) {\n  throw new Error('Provide a CSV header and at least one data row. No API request was sent.');\n}\nif (!['shopify', 'woocommerce'].includes(settings.template)) throw new Error('Choose shopify or woocommerce.');\nif (!/^[A-Za-z]{3}$/.test(settings.defaultCurrency ?? '')) throw new Error('Use a three-letter currency code, such as USD.');\nif (!['new', 'used', 'refurbished'].includes(settings.defaultCondition)) throw new Error('Choose new, used or refurbished.');\nif (typeof settings.storeUrl !== 'string' || !/^https?:\\/\\/[^\\s/?#]+(?:\\/[^\\s?#]*)?$/.test(settings.storeUrl)) {\n  throw new Error('Enter the storefront URL, including https://.');\n}\nif (settings.includeEligibleTikTok != null && typeof settings.includeEligibleTikTok !== 'boolean') {\n  throw new Error('Pass true or false for TikTok eligibility.');\n}\nconst byteLength = text => Buffer.byteLength(text, 'utf8');\nif (byteLength(csv) > 1000000) throw new Error('Split the CSV into batches of at most 1,000,000 UTF-8 bytes.');\nconst targets = [\n  {channel: 'google', country: 'US', language: 'en', format: 'tsv'},\n  {channel: 'meta', country: 'US', language: 'en', format: 'csv'}\n];\nif (settings.includeEligibleTikTok === true) {\n  targets.push({channel: 'tiktok', country: 'US', language: 'en', format: 'csv', catalogEligibilityConfirmed: true});\n}\nconst request = {\n  source: {format: 'csv', template: settings.template, text: csv, storeUrl: settings.storeUrl,\n    defaultCurrency: settings.defaultCurrency.toUpperCase(), defaultCondition: settings.defaultCondition},\n  targets, correctionPolicy: 'safe'\n};\nif (byteLength(JSON.stringify(request)) > 1250000) throw new Error('The encoded request is too large. Split the export.');\nconst inventory = settings.expectedSkus ?? '';\nif (typeof inventory !== 'string' || byteLength(inventory) > 100000) {\n  throw new Error('Provide the expected SKUs as text, one per line, up to 100 KB.');\n}\nconst expectedSkus = [...new Set(inventory.split(/\\r\\n|\\r|\\n/).map(id => id.trim()).filter(Boolean))];\nif (expectedSkus.length > 250) throw new Error('Use the expected SKUs for this batch only (up to 250). No API request was sent.');\nif (settings.generateFeeds != null && typeof settings.generateFeeds !== 'boolean') throw new Error('generateFeeds must be true or false.');\nreturn [{json: {...request, expectedSkus, generateFeeds: settings.generateFeeds === true}}];"
       },
       "id": "d6a00d0b-df8f-5c5d-9fa6-8a0ec38effb5",
       "name": "Prepare one batch",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        460,
+        510,
         120
       ]
     },
@@ -132,7 +151,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ $json }}",
+        "jsonBody": "={{ {source: $json.source, targets: $json.targets, correctionPolicy: $json.correctionPolicy} }}",
         "options": {
           "timeout": 30000,
           "redirect": {
@@ -147,7 +166,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        690,
+        1200,
         120
       ],
       "retryOnFail": false
@@ -155,14 +174,28 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const {requestId, results, totalProducts} = $input.first().json;\nconst expected = $('Prepare one batch').first().json.targets;\nif (!requestId || !Number.isInteger(totalProducts) || totalProducts < 1 || !Array.isArray(results) || results.length !== expected.length) {\n  throw new Error('Incomplete compiler response. All feed files were withheld.');\n}\nconst repairs = new Map();\nconst feeds = [];\nlet blocked = false;\nfor (const {channel, format} of expected) {\n  const result = results.find(r => r.target?.channel === channel && r.target.format === format);\n  if (!result || !Number.isInteger(result.valid) || !Number.isInteger(result.invalid) ||\n      result.valid < 0 || result.invalid < 0 || result.total !== totalProducts ||\n      result.valid + result.invalid !== totalProducts || !Array.isArray(result.issues)) {\n    throw new Error('Incomplete channel results for ' + channel + '. All feed files were withheld.');\n  }\n  for (const issue of result.issues) {\n    const key = JSON.stringify([issue.productIndex, issue.productId, issue.severity, issue.code, issue.field, issue.suggestion]);\n    if (!repairs.has(key)) repairs.set(key, {\n      product: issue.productIndex == null ? '' : issue.productIndex + 1, sku: issue.productId ?? '',\n      severity: issue.severity, code: issue.code, field: issue.field ?? '', suggestion: issue.suggestion || issue.message, channels: []\n    });\n    const row = repairs.get(key);\n    if (!row.channels.includes(channel)) row.channels.push(channel);\n    if (issue.severity === 'error') blocked = true;\n  }\n  if (result.invalid > 0) blocked = true;\n  if (!result.invalid && (typeof result.feed !== 'string' || !result.feed.trim())) {\n    throw new Error('Missing ' + channel + ' file. All feed files were withheld.');\n  }\n  feeds.push({fileName: channel + '.' + format, feed: result.feed});\n}\nconst issues = Array.from(repairs.values());\nif (blocked && !issues.some(issue => issue.severity === 'error')) {\n  throw new Error('Missing repair details. Inspect the Compile catalog response for request ' + requestId);\n}\nreturn [{json: {requestId, totalProducts, ready: !blocked, issues, feeds: blocked ? [] : feeds}}];"
+        "jsCode": "const {requestId, results, totalProducts} = $input.first().json;\nconst expected = $('Prepare one batch').first().json.targets;\nif (!requestId || !Number.isInteger(totalProducts) || totalProducts < 1 || !Array.isArray(results) || results.length !== expected.length) {\n  throw new Error('Incomplete compiler response. All feed files were withheld.');\n}\nconst repairs = new Map();\nconst feeds = [];\nlet blocked = false;\nfor (const {channel, format} of expected) {\n  const result = results.find(r => r.target?.channel === channel && r.target.format === format);\n  if (!result || !Number.isInteger(result.valid) || !Number.isInteger(result.invalid) ||\n      result.valid < 0 || result.invalid < 0 || result.total !== totalProducts ||\n      result.valid + result.invalid !== totalProducts || !Array.isArray(result.issues)) {\n    throw new Error('Incomplete channel results for ' + channel + '. All feed files were withheld.');\n  }\n  for (const issue of result.issues) {\n    const key = JSON.stringify([issue.productIndex, issue.productId, issue.severity, issue.code, issue.field, issue.suggestion]);\n    if (!repairs.has(key)) repairs.set(key, {\n      product: issue.productIndex == null ? '' : issue.productIndex + 1, sku: issue.productId ?? '',\n      severity: issue.severity, code: issue.code, field: issue.field ?? '', suggestion: issue.suggestion || issue.message, channels: []\n    });\n    const row = repairs.get(key);\n    if (!row.channels.includes(channel)) row.channels.push(channel);\n    if (issue.severity === 'error') blocked = true;\n  }\n  if (result.invalid > 0) blocked = true;\n  if (!result.invalid && (typeof result.feed !== 'string' || !result.feed.trim())) {\n    throw new Error('Missing ' + channel + ' file. All feed files were withheld.');\n  }\n  feeds.push({fileName: channel + '.' + format, feed: result.feed});\n}\nconst issues = Array.from(repairs.values());\nif (blocked && !issues.some(issue => issue.severity === 'error')) {\n  throw new Error('Missing repair details. Inspect the Compile catalog response for request ' + requestId);\n}\nconst comparisonRequested = $('Prepare one batch').first().json.expectedSkus?.length > 0;\nlet submittedSkus = [];\nif (comparisonRequested) {\n  const rows = results[0].records;\n  if (!Array.isArray(rows) || rows.length !== totalProducts) {\n    throw new Error('Product identifiers missing from the result. All feed files were withheld.');\n  }\n  submittedSkus = rows.map(row => row.id).filter(id => typeof id === 'string');\n}\nreturn [{json: {requestId, totalProducts, ready: !blocked, issues, feeds: blocked ? [] : feeds, submittedSkus}}];"
       },
       "id": "cf9409a9-84f6-5c45-9d49-e0b61ad8675b",
       "name": "Review channel results",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        920,
+        1440,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const {submittedSkus, ...review} = $input.first().json;\nconst {expectedSkus, targets} = $('Prepare one batch').first().json;\nconst received = new Set(submittedSkus);\nconst missing = expectedSkus.filter(sku => !received.has(sku));\nif (missing.length) {\n  review.ready = false;\n  review.feeds = [];\n  for (const sku of missing) {\n    review.issues.push({\n      product: '', sku, severity: 'error', code: 'EXPECTED_SKU_MISSING', field: 'id',\n      channels: targets.map(target => target.channel),\n      suggestion: 'Restore this SKU to the source export, or remove it from the expected list if the removal was intentional.'\n    });\n  }\n}\nreturn [{json: review}];"
+      },
+      "id": "25561863-2600-49d5-bed9-74cf8f649b43",
+      "name": "Check expected SKUs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
         120
       ]
     },
@@ -196,7 +229,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1150,
+        2020,
         120
       ]
     },
@@ -210,7 +243,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1380,
+        2170,
         10
       ]
     },
@@ -228,7 +261,7 @@
       "type": "n8n-nodes-base.convertToFile",
       "typeVersion": 1.1,
       "position": [
-        1610,
+        2400,
         10
       ]
     },
@@ -242,7 +275,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1380,
+        2170,
         270
       ]
     },
@@ -259,15 +292,15 @@
       "type": "n8n-nodes-base.convertToFile",
       "typeVersion": 1.1,
       "position": [
-        1610,
+        2400,
         270
       ]
     },
     {
       "parameters": {
-        "content": "### How it works\nValidate a Shopify or WooCommerce export before replacing shopping feeds. A clean batch produces separate Google and Meta files. A blocked batch produces a repair worksheet grouped by product, field and affected channels.\n\n### Setup\nOpen **Compile catalog** and select a Header Auth credential. Set its Name to `X-RapidAPI-Key` and Value to your own RapidAPI key. Select **Run once** in the editor to try the included fictional Shopify sample. Each compile costs $0.01.\n\n### Customization\nReplace the CSV and store settings in **Catalog settings**, or invoke the workflow from a parent flow with one item. Enable TikTok only for an eligible catalog. [Walkthrough and example exports](https://feeds.newbsscraping.com/guides/n8n-product-feeds/)\n\n@[youtube](8Clfs_PwMVk)",
-        "width": 680,
-        "height": 800,
+        "content": "### How it works\nCheck a Shopify or WooCommerce CSV in n8n. The default run writes a local audit file. It makes no RapidAPI request.\n\n### Setup\nClick **Execute workflow** and open **Download CSV audit → Binary**. For your own data, paste a CSV with headers in **Catalog settings**. Choose your template, storefront URL and currency. Optional **expectedSkus** takes one SKU per line.\n\n### Optional feed generation\nSubscribe to Catalog Compiler on RapidAPI. In **Compile catalog**, select a Header Auth credential named `X-RapidAPI-Key` with your key in Value. Set **generateFeeds** to true for one paid request ($0.01 plus any applicable bandwidth). US market, up to 250 variants. [Example exports and walkthrough](https://feeds.newbsscraping.com/guides/n8n-product-feeds/)",
+        "width": 900,
+        "height": 450,
         "color": 1
       },
       "id": "98070158-e345-59d1-8b42-26a272b5cac8",
@@ -275,14 +308,14 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -60,
-        -900
+        535,
+        -590
       ]
     },
     {
       "parameters": {
-        "content": "## 1. Supply one store export\nRun the sample manually or call this workflow from an existing file-import workflow. One batch supports up to 250 variants.",
-        "width": 535,
+        "content": "## 1. Start with a CSV\nUse the included sample or replace it with a store export.\n\nKeep **generateFeeds** off for a local check.",
+        "width": 500,
         "height": 485,
         "color": 7
       },
@@ -297,9 +330,9 @@
     },
     {
       "parameters": {
-        "content": "## 2. Validate all selected channels\nThe workflow checks settings and size locally, sends one compile request, and checks each expected channel before exporting.",
-        "width": 690,
-        "height": 320,
+        "content": "## 2. Check locally before sending anything\n**Download CSV audit** has the SKU and the source row. Missing or duplicate IDs and missing images block the paid step. Set **generateFeeds** to true only when ready. One successful pre-check then sends one $0.01 request.",
+        "width": 1470,
+        "height": 570,
         "color": 7
       },
       "id": "6711f910-78ae-5461-95a1-585abe85108f",
@@ -307,13 +340,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        440,
-        -70
+        450,
+        -85
       ]
     },
     {
       "parameters": {
-        "content": "## 3. Download files or fix your source\nOpen the active download node and select its Binary tab. The repair CSV lists affected SKUs, channels and suggested edits. Fix the original export and rerun.",
+        "content": "## 3. Collect the result\nOpen the highlighted download node, then **Binary**. Use the two feed files only after checking them. If you get **catalog-repairs.csv**, correct the source rows before running again.",
         "width": 695,
         "height": 550,
         "color": 7
@@ -323,8 +356,103 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        1135,
+        1935,
         -130
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Watch the 2-minute beginner tutorial\n\n@[youtube](jfpj4AaHMVM)\n\n[Open the walkthrough on YouTube](https://youtu.be/jfpj4AaHMVM)",
+        "width": 540,
+        "height": 440,
+        "color": 1
+      },
+      "id": "6a591a8a-6245-4959-bd1f-70f7c251b647",
+      "name": "Watch the beginner tutorial",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -580
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const request = $input.first().json;\nconst {text, template} = request.source;\nconst shop = template === 'shopify';\n// Keep quoted commas and embedded line breaks together.\nconst rows = [];\nlet row = [], cell = '', quoted = false, closed = false;\nconst push = () => { row.push(cell.trim()); cell = ''; closed=false; };\nconst finish = () => { push(); rows.push(row); row=[]; };\nconst data=text.replace(/^\\uFEFF/,'');\nfor(let i=0; i<data.length; i++){\n  const c=data[i];\n  if(c==='\"'){\n    if(quoted && data[i+1]==='\"'){cell+='\"';i++;}\n    else if(quoted){quoted=false;closed=true;}\n    else if(!cell && !closed) quoted=true;\n    else throw Error('Check CSV quotes before row '+(rows.length+1));\n  } else if(!quoted && c===',') push();\n  else if(!quoted && /[\\r\\n]/.test(c)){\n    if(c==='\\r' && data[i+1]==='\\n') i++;\n    finish();\n  } else if(closed) throw Error('Unexpected text after a quoted field.');\n  else cell+=c;\n}\nif(quoted)throw Error('CSV ends inside a quoted field.');\nif(cell||closed||row.length)finish();\nconst head=rows.shift();\nif(!head || head.length<2 || head.some(x=>!x)||new Set(head).size!==head.length)\n  throw Error('Use a comma-separated CSV with distinct, non-empty headers.');\nconst issues=[],variants=[],images=new Map(),counts=new Map();\nconst add=(product,sku,field,code,suggestion)=>issues.push({severity:'error',product,sku,field,code,suggestion,channels:['google','meta']});\nfor(const [index,r] of rows.entries()){\n  if(!r.some(Boolean)) continue;\n  if(r.length!==head.length) throw Error('Column count mismatch on row '+(index+2));\n  const get=(...keys)=>keys.map(k=>r[head.indexOf(k)]).find(Boolean)||'';\n  const sku=get('SKU','Variant SKU'), handle=get('URL handle','Handle');\n  const photo=shop?get('Product image URL','Image Src'):get('Images');\n  if(shop&&handle&&photo&&!images.has(handle)) images.set(handle,photo);\n  if(shop&&!sku&&!get('Price','Variant Price','Option1 value','Option1 Value')&&photo) continue;\n  if(!shop && get('Type')==='variable'){\n    if(photo)for(const key of [sku,get('ID')?'id:'+get('ID'):''].filter(Boolean))images.set(key,photo);\n    continue;\n  }\n  variants.push({product:index+2,sku,photo:shop?get('Variant image URL','Variant Image')||photo:photo,key:shop?handle:get('Parent')});\n  if(sku) counts.set(sku,(counts.get(sku)||0)+1);\n}\nif(!variants.length||variants.length>250)throw Error('Choose 1 to 250 variants per batch. No request sent.');\nfor(const {product,sku,photo,key} of variants){\n  if(!sku) add(product,'','id','SKU_REQUIRED','Add a SKU to this row.');\n  else if(counts.get(sku)>1) add(product,sku,'id','DUPLICATE_SKU','Use a different SKU for each variant.');\n  if(!/^https?:\\/\\/[^\\s/]+/i.test(photo||images.get(key)||'')) add(product,sku,'image_link','IMAGE_REQUIRED','Supply a public product image URL in the export.');\n}\nfor(const sku of request.expectedSkus) if(!counts.has(sku)) add('',sku,'id','EXPECTED_SKU_MISSING','Restore this SKU or update the expected list.');\nreturn [{json:{...request,issues,requestId:'n8n-local',canSend:request.generateFeeds===true&&!issues.length,variantCount:variants.length}}];"
+      },
+      "id": "e7579ccc-1892-4bd4-837e-68e7dadd0195",
+      "name": "Audit CSV",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        735,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "00ccbc3d-f9cf-40a9-ba04-c64f9ff83e95",
+              "leftValue": "={{ $json.canSend }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3a86736e-4e1b-4a45-aeab-e1c0d059d074",
+      "name": "Generate feeds?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const {issues, requestId} = $input.first().json;\nconst safe = value => {\n  const text = String(value ?? '');\n  return /^[\\s]*[=+@-]|^[\\t\\r\\n]/.test(text) ? \"'\" + text : text;\n};\nif(!issues.length) return [{json:{Severity:'pass',Variants:$input.first().json.variantCount,Result:'SKU and image checks passed. No RapidAPI request sent.'}}];\nreturn issues.map(issue => ({json: {\n  Severity: safe(issue.severity), Product: issue.product, SKU: safe(issue.sku),\n  Field: safe(issue.field), Checks: 'Local CSV', Code: safe(issue.code),\n  'Suggested fix': safe(issue.suggestion), 'Request ID': safe(requestId)\n}}));"
+      },
+      "id": "c46590c5-a064-43c7-8c43-c69c59a92d48",
+      "name": "Format local audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "options": {
+          "fileName": "catalog-audit.csv",
+          "headerRow": true
+        }
+      },
+      "id": "fad309de-6f9c-43b6-b151-b27820b33e25",
+      "name": "Download CSV audit",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        340
       ]
     }
   ],
@@ -366,7 +494,7 @@
       "main": [
         [
           {
-            "node": "Compile catalog",
+            "node": "Audit CSV",
             "type": "main",
             "index": 0
           }
@@ -388,7 +516,7 @@
       "main": [
         [
           {
-            "node": "Ready to export?",
+            "node": "Check expected SKUs",
             "type": "main",
             "index": 0
           }
@@ -429,6 +557,57 @@
         [
           {
             "node": "Download repairs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check expected SKUs": {
+      "main": [
+        [
+          {
+            "node": "Ready to export?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit CSV": {
+      "main": [
+        [
+          {
+            "node": "Generate feeds?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate feeds?": {
+      "main": [
+        [
+          {
+            "node": "Compile catalog",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format local audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format local audit": {
+      "main": [
+        [
+          {
+            "node": "Download CSV audit",
             "type": "main",
             "index": 0
           }

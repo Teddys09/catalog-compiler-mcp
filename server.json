@@ -2,18 +2,18 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Teddys09/catalog-compiler",
   "title": "Catalog Compiler",
-  "description": "Validate Shopify and WooCommerce product data and generate Google, Meta and TikTok shopping feeds.",
+  "description": "Audit product data offline and generate Google, Meta and TikTok shopping feeds via RapidAPI.",
   "repository": {
     "url": "https://github.com/Teddys09/catalog-compiler-mcp",
     "source": "github"
   },
   "websiteUrl": "https://feeds.newbsscraping.com/guides/mcp-product-feeds/",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/Teddys09/catalog-compiler-mcp/releases/download/v1.0.0/catalog-compiler.mcpb",
-      "fileSha256": "cb3fb0c0880555389766b85cc2bc9b2acac86fc078ebcc3c1a56399b870eb2bd",
+      "identifier": "https://github.com/Teddys09/catalog-compiler-mcp/releases/download/v1.1.0/catalog-compiler.mcpb",
+      "fileSha256": "2055802f95716217f3308eeb8bebf4478c1bc866936b0bcc85d2eaca5a7ecc03",
       "transport": {
         "type": "stdio"
       },
@@ -24,6 +24,13 @@
           "isRequired": false,
           "isSecret": true,
           "format": "string"
+        },
+        {
+          "name": "CATALOG_MAX_CALLS",
+          "description": "Paid attempts per process. Leave at 0 for offline use, or set 1 to 100. Restarts reset this limit.",
+          "format": "string",
+          "isRequired": false,
+          "default": "0"
         }
       ]
     }

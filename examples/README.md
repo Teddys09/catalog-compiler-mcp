@@ -25,7 +25,7 @@ Inspect `results[].issues` for the affected SKU, field and suggested fix. Each `
 
 ## Automate it with n8n
 
-Use **Import from File** with [catalog-feeds.n8n.json](catalog-feeds.n8n.json), or import the URL from the [workflow guide](https://feeds.newbsscraping.com/guides/n8n-product-feeds/). Configure your key in a Header Auth credential. By default, one manual execution compiles the bundled Shopify CSV for Google and Meta. An eligible catalog can turn on TikTok in the same request. When any selected channel has invalid products, the workflow returns a repair CSV grouped by product, field and affected channels. Publish the workflow to call it from your own automation with Execute Sub-workflow. [Watch the 81-second walkthrough](https://youtu.be/8Clfs_PwMVk).
+Use **Import from File** with [catalog-feeds.n8n.json](catalog-feeds.n8n.json), or import the URL from the [workflow guide](https://feeds.newbsscraping.com/guides/n8n-product-feeds/). The first run checks SKUs and images inside n8n without calling RapidAPI. Open Download CSV audit → Binary for your report. For Google and Meta feeds, configure your key in a Header Auth credential and turn on generateFeeds. Each clean batch then sends one $0.01 request. An eligible catalog can turn on TikTok in the same request. When any selected channel has invalid products, the workflow returns a repair CSV grouped by product, field and affected channels. Publish the workflow to call it from your own automation with Execute Sub-workflow. [Watch the 2-minute walkthrough](https://youtu.be/jfpj4AaHMVM).
 
 ## Pricing and limits
 

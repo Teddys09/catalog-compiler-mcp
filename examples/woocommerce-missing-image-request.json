@@ -13,6 +13,12 @@
       "country": "US",
       "language": "en",
       "format": "tsv"
+    },
+    {
+      "channel": "meta",
+      "country": "US",
+      "language": "en",
+      "format": "csv"
     }
   ],
   "correctionPolicy": "safe"
